@@ -200,6 +200,9 @@ struct InboxList: View {
                 }
             }
         }
+        // A list per sidebar view. Diffing one view's rows into another's, NSTableView can keep stale row heights,
+        // which clips the PR headers and the rows' headlines.
+        .id(store.filter)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             // The empty state has its own buttons; this bar is for a list that fills the column.
             if let repo = selectedRepo, !store.visibleItems.isEmpty { RepoLinks(repo: repo) }
