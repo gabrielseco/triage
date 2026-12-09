@@ -85,6 +85,23 @@ private func model(_ json: String) throws -> (PullRequest, [String]) {
     #expect(warnings.isEmpty)
 }
 
+@Test func aBotAuthorGivesWayToTheHumanAssignee() throws {
+    let bot = #""author": {"username": "project_77_bot_3f2a", "name": "agent", "bot": false},"#
+    let assignees =
+        #""assignees": {"nodes": [{"username": "cursor-bot", "bot": true}, {"username": "rita", "bot": false}]},"#
+    let json = detail().replacingOccurrences(
+        of: #""author": {"username": "gabriel", "avatarUrl": "/uploads/-/system/user/avatar/1/a.png", "bot": false},"#,
+        with: bot + assignees)
+    #expect(try model(json).0.author == "rita")
+    // A human author keeps the MR even when someone else is assigned.
+    let human = detail().replacingOccurrences(of: #""approvedBy""#, with: assignees + #""approvedBy""#)
+    #expect(try model(human).0.author == "gabriel")
+    // No human assignee: the bot stays, under its display name.
+    let none = json.replacingOccurrences(
+        of: #"{"username": "rita", "bot": false}"#, with: #"{"username": "x_bot", "bot": true}"#)
+    #expect(try model(none).0.author == "agent")
+}
+
 @Test func cappedJobsAndDiscussionsWarn() throws {
     let capped = detail()
         .replacingOccurrences(of: #""count": 3"#, with: #""count": 130"#)

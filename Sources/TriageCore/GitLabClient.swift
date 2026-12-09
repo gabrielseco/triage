@@ -143,6 +143,7 @@ public struct GitLabClient: Sendable {
               iid title description webUrl draft createdAt updatedAt sourceBranch diffHeadSha
               detailedMergeStatus conflicts approved approvalsLeft squashOnMerge userPermissions { canMerge }
               author { username name avatarUrl bot }
+              assignees { nodes { username name avatarUrl bot } }
               approvedBy { nodes { username } }
               reviewers { nodes { username mergeRequestInteraction { reviewState } } }
               headPipeline { status path jobs(first: 100) { count nodes { id name status allowFailure webPath } } }
@@ -301,10 +302,18 @@ struct MRNode: Decodable {
     /// `squashOnMerge`: the project's squash option, or the MR's own checkbox when the project leaves it open.
     let squashOnMerge: Bool?, userPermissions: Permissions?
     let author: GLUser?
+    let assignees: Conn<GLUser>?
     let approvedBy: Conn<GLUser>?
     let reviewers: Conn<Reviewer>?
     let headPipeline: Pipeline?
     let discussions: Discussions
+
+    /// Who the MR is really from. A cloud agent opens it under a bot account and assigns the person it works for,
+    /// so a bot author gives way to the first human assignee. A human author, or no human assignee, stays.
+    var owner: GLUser? {
+        guard author?.isBot ?? false, let assignee = assignees?.nodes.first(where: { !$0.isBot }) else { return author }
+        return assignee
+    }
 
     /// Without a `squashOption` both methods are offered and the MR's `squashOnMerge` picks the default.
     func toModel(repo: RepoRef, squashOption raw: String? = nil) -> PullRequest {
@@ -322,8 +331,8 @@ struct MRNode: Decodable {
                 commentCount: notes.count, replies: notes.dropFirst().map { $0.model(hostURL, mr: webUrl) })
         }
         return PullRequest(
-            repo: repo, number: Int(iid) ?? 0, title: title, url: webUrl, author: author?.login ?? "ghost",
-            authorAvatar: author?.avatarUrl.flatMap { URL(string: $0, relativeTo: hostURL)?.absoluteURL },
+            repo: repo, number: Int(iid) ?? 0, title: title, url: webUrl, author: owner?.login ?? "ghost",
+            authorAvatar: owner?.avatarUrl.flatMap { URL(string: $0, relativeTo: hostURL)?.absoluteURL },
             isDraft: draft, createdAt: createdAt, updatedAt: updatedAt, headSha: diffHeadSha ?? "",
             headRef: sourceBranch, mergeable: mergeable, reviewDecision: reviewDecision(approvers: approvers),
             approvedBy: approvers, requestedReviewers: requestedReviewers,
